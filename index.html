@@ -118,6 +118,7 @@ a{color:var(--p)}
 const $=id=>document.getElementById(id), MAX=120;
 let writeKey='';
 let D={actual:null,historial:[]};
+let lastSignature='';
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const log=m=>{$('log').textContent=m;};
 const f=(v,d)=>v===null||v===undefined||Number.isNaN(Number(v))?'--':Number(v).toFixed(d);
@@ -128,9 +129,35 @@ function setWriteUnlocked(unlocked){
   $('bUnlock').textContent=unlocked?'Edición habilitada':'Habilitar edición';
 }
 
+function resetVisualState(){
+  $('vT').innerHTML='--<small> °C</small>';
+  $('vP').innerHTML='--<small> hPa</small>';
+  $('vH').innerHTML='--<small> %</small>';
+  $('vA').innerHTML='--<small> m</small>';
+  $('sT').textContent='mín/máx: --';
+  $('sP').textContent='mín/máx: --';
+  $('sH').textContent='mín/máx: --';
+  $('vF').textContent='Sin señal';
+  $('vF').style.color=css('--bad');
+  $('sF').textContent='Registros: 0';
+  $('vC').textContent='Sin posición';
+  $('sC').textContent='Altitud GPS: -- · Hora: --';
+  $('lnk').hidden=true;
+  $('histBody').innerHTML='<tr><td colspan="6" style="color:var(--mut)">Sin lecturas registradas</td></tr>';
+}
+
 function render(){
   const hist=Array.isArray(D.historial)?D.historial.slice(-MAX):[];
   const act=D.actual||(hist.length?hist[hist.length-1]:null);
+
+  if(!act&&!hist.length){
+    resetVisualState();
+    chart($('cT'),[],css('--t'));
+    chart($('cP'),[],css('--p'));
+    chart($('cH'),[],'#14b8a6');
+    track([]);
+    return;
+  }
 
   const T=hist.map(r=>Number(r.Temperatura_C)).filter(v=>!Number.isNaN(v));
   const P=hist.map(r=>Number(r.Presion_hPa)).filter(v=>!Number.isNaN(v));
@@ -223,15 +250,20 @@ function renderHistory(hist){
   $('histBody').innerHTML=rows.join('');
 }
 
-async function fetchApiData(){
+async function fetchApiData(forceRender=false){
   try{
-    const res=await fetch('/api/lecturas');
+    const res=await fetch('/api/lecturas',{cache:'no-store'});
     if(!res.ok)throw new Error('HTTP '+res.status);
-    D=await res.json();
+    const nextData=await res.json();
+    const sig=JSON.stringify(nextData);
+    D=nextData;
     $('dot').classList.add('on');
     $('st').textContent='Conectado a API';
-    log(`Actualizado (${(D.historial||[]).length} registros)`);
-    render();
+    if(forceRender||sig!==lastSignature){
+      lastSignature=sig;
+      render();
+      log(`Actualizado (${(D.historial||[]).length} registros)`);
+    }
   }catch(err){
     $('dot').classList.remove('on');
     $('st').textContent='Desconectado de API';
@@ -239,19 +271,40 @@ async function fetchApiData(){
   }
 }
 
-$('bUnlock').onclick=()=>{
+$('bUnlock').onclick=async()=>{
   const clave=prompt('Ingresa la contraseña de editor:');
   if(clave===null)return;
   const limpia=clave.trim();
-  if(!limpia){log('Clave vacía');return;}
-  writeKey=limpia;
-  setWriteUnlocked(true);
-  log('Modo edición habilitado');
+  if(!limpia){
+    writeKey='';
+    setWriteUnlocked(false);
+    log('Contraseña vacía');
+    return;
+  }
+  try{
+    const res=await fetch('/api/verificar-editor',{
+      method:'POST',
+      headers:{'x-write-password':limpia}
+    });
+    if(!res.ok){
+      writeKey='';
+      setWriteUnlocked(false);
+      log('Contraseña de editor incorrecta');
+      return;
+    }
+    writeKey=limpia;
+    setWriteUnlocked(true);
+    log('Modo edición habilitado');
+  }catch(err){
+    writeKey='';
+    setWriteUnlocked(false);
+    log('Error al verificar la contraseña');
+  }
 };
 
 $('manualForm').onsubmit=async(e)=>{
   e.preventDefault();
-  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
+  if(!writeKey){setWriteUnlocked(false);log('Contraseña requerida');return;}
   const payload={
     Temperatura_C:Number($('mT').value),
     Presion_hPa:Number($('mP').value),
@@ -269,16 +322,17 @@ $('manualForm').onsubmit=async(e)=>{
   });
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
+    if(res.status===401){writeKey='';setWriteUnlocked(false);}
     log(data.error||'Error al enviar lectura manual');
     return;
   }
   log('Lectura manual agregada');
-  await fetchApiData();
+  await fetchApiData(true);
 };
 
 $('csvForm').onsubmit=async(e)=>{
   e.preventDefault();
-  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
+  if(!writeKey){setWriteUnlocked(false);log('Contraseña requerida');return;}
   const file=$('csvFile').files[0];
   if(!file)return;
   const fd=new FormData();
@@ -290,29 +344,31 @@ $('csvForm').onsubmit=async(e)=>{
   });
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
+    if(res.status===401){writeKey='';setWriteUnlocked(false);}
     log(data.error||'Error al subir CSV');
     return;
   }
   $('csvFile').value='';
   log(`CSV subido: ${data.agregados} registros agregados`);
-  await fetchApiData();
+  await fetchApiData(true);
 };
 
 $('bClr').onclick=async()=>{
-  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
+  if(!writeKey){setWriteUnlocked(false);log('Contraseña requerida');return;}
   const res=await fetch('/api/limpiar',{
     method:'POST',
     headers:{'x-write-password':writeKey}
   });
   if(!res.ok){
+    if(res.status===401){writeKey='';setWriteUnlocked(false);}
     log('No se pudo limpiar el servidor');
     return;
   }
   log('Historial limpiado');
-  await fetchApiData();
+  await fetchApiData(true);
 };
 
-setInterval(fetchApiData,10000);
+setInterval(()=>fetchApiData(false),2000);
 addEventListener('resize',render);
-fetchApiData();
+fetchApiData(true);
 </script></body></html>
