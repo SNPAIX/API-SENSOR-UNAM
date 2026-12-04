@@ -65,6 +65,8 @@ const REQUIRED_COLUMNS = [
 
 app.get('/api/lecturas', (req, res) => {
   res.json({ actual: readings[readings.length - 1] || null, historial: readings });
+});
+
 app.post('/api/verificar-editor', requireWritePassword, (req, res) => {
   res.json({ ok: true });
 });
