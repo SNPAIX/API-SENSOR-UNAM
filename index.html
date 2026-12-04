@@ -49,7 +49,7 @@ a{color:var(--p)}
   <div class="card"><div class="lbl">Presión</div><div class="val" id="vP">--<small> hPa</small></div><div class="sub" id="sP">mín/máx: --</div></div>
   <div class="card"><div class="lbl">Humedad</div><div class="val" id="vH">--<small> %</small></div><div class="sub" id="sH">mín/máx: --</div></div>
   <div class="card"><div class="lbl">Altitud (barométrica)</div><div class="val" id="vA">--<small> m</small></div><div class="sub">Estimada a 1013.25 hPa</div></div>
-  <div class="card"><div class="lbl">GPS</div><div class="val" id="vF" style="font-size:22px">--</div><div class="sub" id="sF">Lat/Lon &amp; Hora</div></div>
+  <div class="card"><div class="lbl">GPS</div><div class="val" id="vF" style="font-size:22px">--</div><div class="sub" id="sF">Registros: 0</div></div>
 </div>
 
 <div class="card" id="writePanel" style="margin-bottom:12px" hidden>
@@ -240,16 +240,18 @@ async function fetchApiData(){
 }
 
 $('bUnlock').onclick=()=>{
-  const clave=prompt('Ingresa la contraseña de escritura:');
-  if(!clave)return;
-  writeKey=clave.trim();
+  const clave=prompt('Ingresa la contraseña de editor:');
+  if(clave===null)return;
+  const limpia=clave.trim();
+  if(!limpia){log('Clave vacía');return;}
+  writeKey=limpia;
   setWriteUnlocked(true);
-  log('Modo edición habilitado con clave');
+  log('Modo edición habilitado');
 };
 
 $('manualForm').onsubmit=async(e)=>{
   e.preventDefault();
-  if(!writeKey){alert('Primero habilita la edición con la contraseña.');return;}
+  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
   const payload={
     Temperatura_C:Number($('mT').value),
     Presion_hPa:Number($('mP').value),
@@ -266,14 +268,17 @@ $('manualForm').onsubmit=async(e)=>{
     body:JSON.stringify(payload)
   });
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){alert(data.error||'No se pudo enviar la lectura');return;}
+  if(!res.ok){
+    log(data.error||'Error al enviar lectura manual');
+    return;
+  }
   log('Lectura manual agregada');
   await fetchApiData();
 };
 
 $('csvForm').onsubmit=async(e)=>{
   e.preventDefault();
-  if(!writeKey){alert('Primero habilita la edición con la contraseña.');return;}
+  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
   const file=$('csvFile').files[0];
   if(!file)return;
   const fd=new FormData();
@@ -284,20 +289,25 @@ $('csvForm').onsubmit=async(e)=>{
     body:fd
   });
   const data=await res.json().catch(()=>({}));
-  if(!res.ok){alert(data.error||'Error al subir CSV');return;}
+  if(!res.ok){
+    log(data.error||'Error al subir CSV');
+    return;
+  }
   $('csvFile').value='';
-  alert(`CSV subido: ${data.agregados} registros agregados`);
-  log(`CSV procesado (${data.agregados} registros)`);
+  log(`CSV subido: ${data.agregados} registros agregados`);
   await fetchApiData();
 };
 
 $('bClr').onclick=async()=>{
-  if(!writeKey){alert('Primero habilita la edición con la contraseña.');return;}
+  if(!writeKey){log('Primero habilita la edición con la contraseña');return;}
   const res=await fetch('/api/limpiar',{
     method:'POST',
     headers:{'x-write-password':writeKey}
   });
-  if(!res.ok){alert('No se pudo limpiar el servidor');return;}
+  if(!res.ok){
+    log('No se pudo limpiar el servidor');
+    return;
+  }
   log('Historial limpiado');
   await fetchApiData();
 };

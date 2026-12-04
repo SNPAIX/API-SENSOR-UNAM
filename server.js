@@ -33,10 +33,11 @@ function requireBasicAuth(req, res, next) {
 }
 
 function requireWritePassword(req, res, next) {
-  const provided =
+  const provided = String(
     req.headers['x-write-password'] ||
     req.body?.writePassword ||
-    '';
+    ''
+  ).trim();
 
   if (!provided || provided !== WRITE_PASSWORD) {
     return res.status(401).json({ error: 'Contraseña de escritura incorrecta' });
@@ -62,18 +63,47 @@ const REQUIRED_COLUMNS = [
   'Velocidad_kmh',
 ];
 
-// Consulta de lecturas (historial y última lectura)
 app.get('/api/lecturas', (req, res) => {
   res.json({ actual: readings[readings.length - 1] || null, historial: readings });
 });
 
-// Limpiar historial (requiere clave de escritura)
+app.post('/api/lectura-manual', requireWritePassword, (req, res) => {
+  const b = req.body || {};
+  const registro = {
+    Timestamp_Recepcion: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    Fecha_Hora_GPS: String(b.Fecha_Hora_GPS || new Date().toISOString().slice(11, 19)),
+    Temperatura_C: Number(b.Temperatura_C),
+    Humedad_pct: Number(b.Humedad_pct),
+    Presion_hPa: Number(b.Presion_hPa),
+    Latitud: Number(b.Latitud),
+    Longitud: Number(b.Longitud),
+    Altitud_m: Number(b.Altitud_m),
+    Velocidad_kmh: Number(b.Velocidad_kmh ?? 0),
+  };
+
+  const hayInvalido = [
+    registro.Temperatura_C,
+    registro.Humedad_pct,
+    registro.Presion_hPa,
+    registro.Latitud,
+    registro.Longitud,
+    registro.Altitud_m,
+    registro.Velocidad_kmh,
+  ].some((n) => Number.isNaN(n));
+
+  if (hayInvalido) {
+    return res.status(400).json({ error: 'Valores numéricos inválidos en la lectura manual' });
+  }
+
+  readings.push(registro);
+  res.json({ ok: true, agregados: 1 });
+});
+
 app.post('/api/limpiar', requireWritePassword, (req, res) => {
   readings.length = 0;
   res.json({ ok: true, message: 'Historial limpiado' });
 });
 
-// Subida de archivo CSV (requiere clave de escritura)
 app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No se recibió ningún archivo CSV' });
@@ -136,38 +166,7 @@ app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req
   readings.push(...nuevosRegistros);
   res.json({ ok: true, agregados: nuevosRegistros.length });
 });
-// Carga manual de una lectura (requiere segunda contraseña)
-app.post('/api/lectura-manual', requireWritePassword, (req, res) => {
-  const b = req.body || {};
-  const registro = {
-    Timestamp_Recepcion: new Date().toISOString().replace('T', ' ').slice(0, 19),
-    Fecha_Hora_GPS: String(b.Fecha_Hora_GPS || new Date().toISOString().slice(11, 19)),
-    Temperatura_C: Number(b.Temperatura_C),
-    Humedad_pct: Number(b.Humedad_pct),
-    Presion_hPa: Number(b.Presion_hPa),
-    Latitud: Number(b.Latitud),
-    Longitud: Number(b.Longitud),
-    Altitud_m: Number(b.Altitud_m),
-    Velocidad_kmh: Number(b.Velocidad_kmh ?? 0),
-  };
 
-  const hayInvalido = [
-    registro.Temperatura_C,
-    registro.Humedad_pct,
-    registro.Presion_hPa,
-    registro.Latitud,
-    registro.Longitud,
-    registro.Altitud_m,
-    registro.Velocidad_kmh,
-  ].some((n) => Number.isNaN(n));
-
-  if (hayInvalido) {
-    return res.status(400).json({ error: 'Valores numéricos inválidos en la lectura manual' });
-  }
-
-  readings.push(registro);
-  res.json({ ok: true, agregados: 1 });
-});
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Servidor corriendo en el puerto ${PORT}`);
 });
