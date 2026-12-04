@@ -1,9 +1,53 @@
 const express = require('express');
+const cors = require('cors');
 const multer = require('multer');
-const { parse } = require('csv-parse/sync'); // npm install multer csv-parse
+const { parse } = require('csv-parse/sync'); // npm install express cors multer csv-parse
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+
+const AUTH_USER = process.env.AUTH_USER || 'estuv';
+const AUTH_PASS = process.env.AUTH_PASS || 'oknwsx2026unam';
+const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'cambia_esta_clave_escritura';
+
+const readings = [];
+
+function requireBasicAuth(req, res, next) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith('Basic ')) {
+    res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
+    return res.status(401).send('Autenticación requerida para acceder al servidor.');
+  }
+
+  const base64Credentials = authHeader.split(' ')[1];
+  const credentials = Buffer.from(base64Credentials, 'base64').toString('utf8');
+  const [username, password] = credentials.split(':');
+
+  if (username === AUTH_USER && password === AUTH_PASS) {
+    return next();
+  }
+
+  res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
+  return res.status(401).send('Usuario o contraseña incorrectos.');
+}
+
+function requireWritePassword(req, res, next) {
+  const provided =
+    req.headers['x-write-password'] ||
+    req.body?.writePassword ||
+    '';
+
+  if (!provided || provided !== WRITE_PASSWORD) {
+    return res.status(401).json({ error: 'Contraseña de escritura incorrecta' });
+  }
+  next();
+}
+
+app.use(cors());
 app.use(express.json());
+app.use(requireBasicAuth);
+app.use(express.static(__dirname));
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -18,44 +62,39 @@ const REQUIRED_COLUMNS = [
   'Velocidad_kmh',
 ];
 
-const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'cambia_esta_clave_escritura';
-
-function requireWritePassword(req, res, next) {
-  const provided =
-    req.headers['x-write-password'] ||
-    req.body?.writePassword ||
-    '';
-
-  if (!provided || provided !== WRITE_PASSWORD) {
-    return res.status(401).json({ error: 'Contraseña de escritura incorrecta' });
-  }
-  next();
-}
-
-// Al entrar, el usuario solo consulta (lectura)
+// Consulta de lecturas (historial y última lectura)
 app.get('/api/lecturas', (req, res) => {
-  // Devuelve historial y última lectura sin requerir clave de escritura
   res.json({ actual: readings[readings.length - 1] || null, historial: readings });
 });
 
-// Subida de archivo CSV (requiere segunda contraseña)
+// Limpiar historial (requiere clave de escritura)
+app.post('/api/limpiar', requireWritePassword, (req, res) => {
+  readings.length = 0;
+  res.json({ ok: true, message: 'Historial limpiado' });
+});
+
+// Subida de archivo CSV (requiere clave de escritura)
 app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No se recibió ningún archivo CSV' });
   }
 
   const csvText = req.file.buffer.toString('utf-8');
-  const records = parse(csvText, {
-    columns: true,
-    skip_empty_lines: true,
-    trim: true,
-  });
+  let records;
+  try {
+    records = parse(csvText, {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+    });
+  } catch (err) {
+    return res.status(400).json({ error: 'CSV mal formado o no válido' });
+  }
 
   if (records.length === 0) {
     return res.status(400).json({ error: 'El CSV está vacío' });
   }
 
-  // Validar que existan las 8 columnas requeridas (ignorando Timestamp_Recepcion y Trama_Hex_Cruda)
   const fileCols = Object.keys(records[0]);
   const missing = REQUIRED_COLUMNS.filter((col) => !fileCols.includes(col));
   if (missing.length > 0) {
@@ -67,7 +106,7 @@ app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req
   const timestampRecepcion = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
   const nuevosRegistros = records.map((row) => ({
-    Timestamp_Recepcion: timestampRecepcion, // Se genera en servidor si tu tabla lo usa internamente
+    Timestamp_Recepcion: timestampRecepcion,
     Fecha_Hora_GPS: String(row.Fecha_Hora_GPS),
     Temperatura_C: Number(row.Temperatura_C),
     Humedad_pct: Number(row.Humedad_pct),
@@ -78,7 +117,6 @@ app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req
     Velocidad_kmh: Number(row.Velocidad_kmh),
   }));
 
-  // Validar que los campos numéricos no sean NaN
   const invalidRow = nuevosRegistros.find((r) =>
     [
       r.Temperatura_C,
@@ -97,4 +135,8 @@ app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req
 
   readings.push(...nuevosRegistros);
   res.json({ ok: true, agregados: nuevosRegistros.length });
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Servidor corriendo en el puerto ${PORT}`);
 });
