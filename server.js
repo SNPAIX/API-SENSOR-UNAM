@@ -7,8 +7,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 const AUTH_USER = process.env.AUTH_USER || 'estuv';
-const AUTH_PASS = process.env.AUTH_PASS || 'oknwsx2026unam';
-const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'cambia_esta_clave_escritura';
+const AUTH_PASS = process.env.AUTH_PASS || 'uv_gen24';
+const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'uv_seccion2_iie';
 
 const readings = [];
 
