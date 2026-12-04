@@ -30,12 +30,15 @@ canvas{width:100%;height:190px;display:block}
 .sub{color:var(--mut);font-size:13px;margin-top:6px}
 #log{height:110px;overflow:auto;font:12px ui-monospace,monospace;color:var(--mut);white-space:pre-wrap}
 a{color:var(--p)}
+.csv-box{margin-top:12px;padding-top:12px;border-top:1px solid var(--bd)}
+.csv-inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.csv-inline input[type="password"],.csv-inline input[type="file"]{width:auto;flex:1;min-width:190px}
 </style></head><body><main>
 <header>
   <h1>Panal principal (API Conectada)</h1>
   <div class="bar">
     <span><span class="dot" id="dot"></span><span id="st">Iniciando sistema...</span></span>
-    <button id="bClr">Limpiar Servidor</button>
+    <button id="bClr" type="button">Limpiar Servidor</button>
   </div>
 </header>
 
@@ -67,6 +70,20 @@ a{color:var(--p)}
       <button type="submit" class="pri">Enviar lectura manual</button>
     </div>
   </form>
+
+  <div class="csv-box">
+    <button id="btnUnlockWrite" type="button">Habilitar carga de datos / CSV</button>
+
+    <div id="writeModal" style="display:none;" class="csv-inline">
+      <input id="writePassInput" type="password" placeholder="Contraseña para subir datos" autocomplete="current-password">
+      <button id="btnConfirmPass" type="button" class="pri">Validar</button>
+    </div>
+
+    <div id="uploadPanel" style="display:none;" class="csv-inline">
+      <input id="csvFileInput" type="file" accept=".csv,text/csv">
+      <button id="btnUploadCsv" type="button" class="pri">Subir CSV</button>
+    </div>
+  </div>
 </div>
 
 <div class="two">
@@ -77,117 +94,284 @@ a{color:var(--p)}
 
 <div class="two">
   <div class="card"><div class="lbl">Posición GPS</div>
-   <div class="val" id="vC" style="font-size:20px">--</div>
-   <div class="sub" id="sC">Altitud GPS: -- · Hora: --</div>
-   <div class="sub"><a id="lnk" href="#" target="_blank" rel="noopener" hidden>Abrir en Google Maps</a></div></div>
+    <div class="val" id="vC" style="font-size:20px">--</div>
+    <div class="sub" id="sC">Altitud GPS: -- · Hora: --</div>
+    <div class="sub"><a id="lnk" href="#" target="_blank" rel="noopener" hidden>Abrir en Google Maps</a></div>
+  </div>
   <div class="card"><div class="lbl">Trayectoria</div><canvas id="cM"></canvas></div>
 </div>
 
 <div class="card" style="margin-bottom:12px">
   <div class="lbl">Estado de conexión API</div><div id="log">Esperando conexión con el servidor...</div>
 </div>
+
+<div class="card" style="margin-bottom:12px">
+  <div class="lbl">Historial de lecturas enviadas</div>
+  <div style="overflow:auto;max-height:220px;margin-top:8px">
+    <table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead>
+        <tr style="text-align:left;border-bottom:1px solid var(--bd);color:var(--mut)">
+          <th style="padding:6px 8px">#</th>
+          <th style="padding:6px 8px">Hora</th>
+          <th style="padding:6px 8px">Temp (°C)</th>
+          <th style="padding:6px 8px">Presión (hPa)</th>
+          <th style="padding:6px 8px">Humedad (%)</th>
+          <th style="padding:6px 8px">GPS</th>
+        </tr>
+      </thead>
+      <tbody id="histBody">
+        <tr><td colspan="6" style="padding:8px;color:var(--mut)">Sin lecturas registradas aún</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
 </main>
 
 <script>
 const $=id=>document.getElementById(id), MAX=120;
 let S={t:null,p:null,h:null,H:[],gps:{fix:false,lat:null,lon:null,alt:null,sats:0,hora:null},trk:[]};
+let writePassword=null;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-function log(m){const l=$('log');l.textContent=m;}
+function log(m){$('log').textContent=m;}
+const f=(v,d)=>v===null||v===undefined||Number.isNaN(Number(v))?'--':Number(v).toFixed(d);
 
-const f=(v,d)=>v===null||v===undefined?'--':v.toFixed(d);
 function render(){
-  const T=S.H.map(h=>h.t),P=S.H.map(h=>h.p);
-  $('vT').innerHTML=f(S.t,2)+'<small> °C</small>';$('vP').innerHTML=f(S.p,2)+'<small> hPa</small>';$('vH').innerHTML=f(S.h,1)+'<small> %</small>';
-  if(T.length){$('sT').textContent='mín/máx: '+f(Math.min(...T),1)+' / '+f(Math.max(...T),1);$('sP').textContent='mín/máx: '+f(Math.min(...P),1)+' / '+f(Math.max(...P),1);const Hh=S.H.map(h=>h.h).filter(v=>v!=null);if(Hh.length)$('sH').textContent='mín/máx: '+f(Math.min(...Hh),1)+' / '+f(Math.max(...Hh),1)}
-  if(S.p)$('vA').innerHTML=Math.round(44330*(1-Math.pow(S.p/1013.25,0.1903)))+'<small> m</small>';
-  const g=S.gps;
-  $('vF').textContent=g.fix?'Fix obtenido':'Buscando señal…';$('vF').style.color=g.fix?css('--ok'):css('--bad');
-  $('sF').textContent='Satélites: '+g.sats;
-  if(g.fix&&g.lat!==null){$('vC').textContent=g.lat.toFixed(6)+', '+g.lon.toFixed(6);
-    $('sC').textContent='Altitud GPS: '+(g.alt===null?'--':g.alt+' m')+' · Hora: '+(g.hora||'--');
-    const a=$('lnk');a.hidden=false;a.href='https://www.google.com/maps?q='+g.lat+','+g.lon}
-  else{$('vC').textContent='Sin posición';$('lnk').hidden=true}
-  chart($('cT'),T,css('--t'));chart($('cP'),P,css('--p'));chart($('cH'),S.H.map(h=>h.h).filter(v=>v!=null),'#14b8a6');track();
+  const hist=Array.isArray(S.H)?S.H:[];
+  const T=hist.map(item=>item.t).filter(v=>v!=null);
+  const P=hist.map(item=>item.p).filter(v=>v!=null);
+  const Hh=hist.map(item=>item.h).filter(v=>v!=null);
+
+  $('vT').innerHTML=f(S.t,2)+'<small> °C</small>';
+  $('vP').innerHTML=f(S.p,2)+'<small> hPa</small>';
+  $('vH').innerHTML=f(S.h,1)+'<small> %</small>';
+
+  if(T.length)$('sT').textContent='mín/máx: '+f(Math.min(...T),1)+' / '+f(Math.max(...T),1);
+  if(P.length)$('sP').textContent='mín/máx: '+f(Math.min(...P),1)+' / '+f(Math.max(...P),1);
+  if(Hh.length)$('sH').textContent='mín/máx: '+f(Math.min(...Hh),1)+' / '+f(Math.max(...Hh),1);
+
+  if(S.p!=null){
+    $('vA').innerHTML=Math.round(44330*(1-Math.pow(S.p/1013.25,0.1903)))+'<small> m</small>';
+  }else{
+    $('vA').innerHTML='--<small> m</small>';
+  }
+
+  const g=S.gps||{};
+  $('vF').textContent=g.fix?'Fix obtenido':'Buscando señal…';
+  $('vF').style.color=g.fix?css('--ok'):css('--bad');
+  $('sF').textContent='Satélites: '+(g.sats??0);
+
+  if(g.fix&&g.lat!==null&&g.lon!==null){
+    $('vC').textContent=Number(g.lat).toFixed(6)+', '+Number(g.lon).toFixed(6);
+    $('sC').textContent='Altitud GPS: '+(g.alt===null||g.alt===undefined?'--':g.alt+' m')+' · Hora: '+(g.hora||'--');
+    const a=$('lnk');a.hidden=false;a.href='https://www.google.com/maps?q='+g.lat+','+g.lon;
+  }else{
+    $('vC').textContent='Sin posición';
+    $('sC').textContent='Altitud GPS: -- · Hora: '+(g.hora||'--');
+    $('lnk').hidden=true;
+  }
+
+  chart($('cT'),T,css('--t'));
+  chart($('cP'),P,css('--p'));
+  chart($('cH'),Hh,'#14b8a6');
+  track();
+  renderHistory();
 }
-function setup(c){const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*r;c.height=h*r;const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return[x,w,h]}
+
+function setup(c){
+  const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  c.width=w*r;c.height=h*r;
+  const x=c.getContext('2d');
+  x.setTransform(r,0,0,r,0,0);
+  x.clearRect(0,0,w,h);
+  return[x,w,h];
+}
+
 function chart(c,d,col){
-  const[x,w,h]=setup(c);x.font='11px system-ui';x.fillStyle=css('--mut');
-  if(d.length<2){x.fillText('Esperando más datos para graficar…',10,20);return}
-  let mn=Math.min(...d),mx=Math.max(...d);if(mx-mn<0.2){mn-=.1;mx+=.1}
+  const[x,w,h]=setup(c);
+  x.font='11px system-ui';x.fillStyle=css('--mut');
+  if(!d||d.length<2){x.fillText('Esperando más datos para graficar…',10,20);return;}
+  let mn=Math.min(...d),mx=Math.max(...d);
+  if(mx-mn<0.2){mn-=.1;mx+=.1;}
   const L=44,B=18,Tp=8,pw=w-L-8,ph=h-B-Tp;
   x.strokeStyle=css('--bd');
-  for(let i=0;i<=3;i++){const y=Tp+ph*i/3;x.beginPath();x.moveTo(L,y);x.lineTo(w-8,y);x.stroke();x.fillText((mx-(mx-mn)*i/3).toFixed(1),4,y+4)}
+  for(let i=0;i<=3;i++){
+    const y=Tp+ph*i/3;
+    x.beginPath();x.moveTo(L,y);x.lineTo(w-8,y);x.stroke();
+    x.fillText((mx-(mx-mn)*i/3).toFixed(1),4,y+4);
+  }
   x.strokeStyle=col;x.lineWidth=2;x.beginPath();
-  d.forEach((v,i)=>{const px=L+pw*i/(MAX-1),py=Tp+ph*(1-(v-mn)/(mx-mn));i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  const denom=Math.max(d.length-1,1);
+  d.forEach((v,i)=>{
+    const px=L+pw*i/denom,py=Tp+ph*(1-(v-mn)/(mx-mn));
+    i?x.lineTo(px,py):x.moveTo(px,py);
+  });
+  x.stroke();
   x.fillStyle=css('--mut');x.fillText('Lecturas recientes',L,h-4);
 }
+
 function track(){
-  const[x,w,h]=setup($('cM'));x.font='11px system-ui';x.fillStyle=css('--mut');
-  if(!S.trk.length){x.fillText('Sin puntos GPS',10,20);return}
-  const la=S.trk.map(p=>p[0]),lo=S.trk.map(p=>p[1]);
+  const[x,w,h]=setup($('cM'));
+  x.font='11px system-ui';x.fillStyle=css('--mut');
+  const trk=Array.isArray(S.trk)?S.trk:[];
+  if(!trk.length){x.fillText('Sin puntos GPS',10,20);return;}
+  const la=trk.map(p=>p[0]),lo=trk.map(p=>p[1]);
   let a0=Math.min(...la),a1=Math.max(...la),o0=Math.min(...lo),o1=Math.max(...lo);
   const pad=0.0002;a0-=pad;a1+=pad;o0-=pad;o1+=pad;
-  const k=Math.min((w-30)/((o1-o0)*Math.cos((a0+a1)/2*Math.PI/180)),(h-30)/(a1-a0));
-  const cx=(w-(o1-o0)*Math.cos((a0+a1)/2*Math.PI/180)*k)/2,cy=(h-(a1-a0)*k)/2;
-  const P=p=>[cx+(p[1]-o0)*Math.cos((a0+a1)/2*Math.PI/180)*k,h-cy-(p[0]-a0)*k];
-  x.strokeStyle=css('--p');x.lineWidth=2;x.beginPath();S.trk.forEach((p,i)=>{const[X,Y]=P(p);i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke();
-  const[X,Y]=P(S.trk[S.trk.length-1]);x.fillStyle=css('--t');x.beginPath();x.arc(X,Y,6,0,7);x.fill();
+  const cosLat=Math.max(Math.cos((a0+a1)/2*Math.PI/180),0.01);
+  const k=Math.min((w-30)/Math.max((o1-o0)*cosLat,1e-7),(h-30)/Math.max(a1-a0,1e-7));
+  const cx=(w-(o1-o0)*cosLat*k)/2,cy=(h-(a1-a0)*k)/2;
+  const P=p=>[cx+(p[1]-o0)*cosLat*k,h-cy-(p[0]-a0)*k];
+  x.strokeStyle=css('--p');x.lineWidth=2;x.beginPath();
+  trk.forEach((p,i)=>{const[X,Y]=P(p);i?x.lineTo(X,Y):x.moveTo(X,Y);});
+  x.stroke();
+  const[X,Y]=P(trk[trk.length-1]);
+  x.fillStyle=css('--t');x.beginPath();x.arc(X,Y,6,0,7);x.fill();
   x.fillStyle=css('--mut');x.fillText('N ↑',w-28,14);
 }
 
-async function fetchApiData() {
-  try {
-    const response = await fetch('/api/sensores');
-    if (!response.ok) throw new Error('Network error');
-    S = await response.json();
+function renderHistory(){
+  const body=$('histBody');
+  const hist=Array.isArray(S.H)?S.H:[];
+  if(!hist.length){
+    body.innerHTML='<tr><td colspan="6" style="padding:8px;color:var(--mut)">Sin lecturas registradas aún</td></tr>';
+    return;
+  }
+
+  const g=S.gps||{};
+  const fallbackGps=g.fix&&g.lat!==null&&g.lon!==null
+    ?`${Number(g.lat).toFixed(5)}, ${Number(g.lon).toFixed(5)}`
+    :'Sin fix';
+
+  const rows=[...hist].reverse().map((item,idx)=>{
+    const num=hist.length-idx;
+    const itemHora=item.hora||item.gps?.hora||g.hora||'--';
+    const itemGps=item.gps&&item.gps.fix&&item.gps.lat!=null&&item.gps.lon!=null
+      ?`${Number(item.gps.lat).toFixed(5)}, ${Number(item.gps.lon).toFixed(5)}`
+      :fallbackGps;
+
+    return `
+      <tr style="border-bottom:1px solid var(--bd)">
+        <td style="padding:6px 8px;color:var(--mut)">${num}</td>
+        <td style="padding:6px 8px">${itemHora}</td>
+        <td style="padding:6px 8px">${f(item.t,2)}</td>
+        <td style="padding:6px 8px">${f(item.p,2)}</td>
+        <td style="padding:6px 8px">${f(item.h,1)}</td>
+        <td style="padding:6px 8px">${itemGps}</td>
+      </tr>
+    `;
+  });
+
+  body.innerHTML=rows.join('');
+}
+
+async function fetchApiData(){
+  try{
+    const response=await fetch('/api/sensores');
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    S=await response.json();
     $('dot').classList.add('on');
-    $('st').textContent = 'Conectado a API';
+    $('st').textContent='Conectado a API';
     log('Datos recibidos desde el servidor');
     render();
-  } catch (error) {
+  }catch(error){
     $('dot').classList.remove('on');
-    $('st').textContent = 'Desconectado de API';
+    $('st').textContent='Desconectado de API';
     log('Error conectando a la API.');
   }
 }
 
-$('manualForm').onsubmit = async (e) => {
+$('manualForm').onsubmit=async(e)=>{
   e.preventDefault();
-  const fix = $('mFix').value === 'true';
-  const payload = {
-    t: parseFloat($('mT').value),
-    p: parseFloat($('mP').value),
-    h: parseFloat($('mH').value),
-    gps: {
+  const fix=$('mFix').value==='true';
+  const payload={
+    t:parseFloat($('mT').value),
+    p:parseFloat($('mP').value),
+    h:parseFloat($('mH').value),
+    gps:{
       fix,
-      lat: fix ? parseFloat($('mLat').value) : null,
-      lon: fix ? parseFloat($('mLon').value) : null,
-      alt: parseFloat($('mAlt').value),
-      sats: parseInt($('mSats').value, 10) || 0,
-      hora: $('mHora').value.trim() || null
+      lat:fix?parseFloat($('mLat').value):null,
+      lon:fix?parseFloat($('mLon').value):null,
+      alt:parseFloat($('mAlt').value),
+      sats:parseInt($('mSats').value,10)||0,
+      hora:$('mHora').value.trim()||null
     }
   };
-  try {
-    const res = await fetch('/api/sensores', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+  try{
+    const res=await fetch('/api/sensores',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
     });
-    if (!res.ok) throw new Error('Error al enviar');
+    if(!res.ok)throw new Error('Error al enviar');
     log('Lectura manual enviada correctamente');
     await fetchApiData();
-  } catch (err) {
+  }catch(err){
     log('No se pudo enviar la lectura manual');
   }
 };
 
-$('bClr').onclick = async () => {
-  await fetch('/api/limpiar', { method: 'POST' });
-  fetchApiData();
+$('bClr').onclick=async()=>{
+  try{
+    const res=await fetch('/api/limpiar',{method:'POST'});
+    if(!res.ok)throw new Error('Error al limpiar');
+    log('Servidor limpiado correctamente');
+    await fetchApiData();
+  }catch(err){
+    log('No se pudo limpiar el servidor');
+  }
 };
 
-setInterval(fetchApiData, 10000);
-addEventListener('resize', render);
+$('btnUnlockWrite').addEventListener('click',()=>{
+  $('writeModal').style.display='flex';
+  $('writePassInput').focus();
+});
+
+$('btnConfirmPass').addEventListener('click',()=>{
+  const pass=$('writePassInput').value.trim();
+  if(!pass){
+    alert('Ingresa la contraseña de escritura');
+    return;
+  }
+  writePassword=pass;
+  $('writeModal').style.display='none';
+  $('uploadPanel').style.display='flex';
+  log('Contraseña guardada para carga CSV');
+});
+
+$('btnUploadCsv').addEventListener('click',async()=>{
+  const fileInput=$('csvFileInput');
+  if(!fileInput.files.length){
+    alert('Selecciona un archivo CSV');
+    return;
+  }
+
+  const formData=new FormData();
+  formData.append('archivo',fileInput.files[0]);
+
+  try{
+    const res=await fetch('/api/upload-csv',{
+      method:'POST',
+      headers:{'x-write-password':writePassword||''},
+      body:formData
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){
+      alert(data.error||'Error al subir CSV');
+      log(data.error||'Error al subir CSV');
+      return;
+    }
+    alert(`Se agregaron ${data.agregados ?? 0} registros.`);
+    fileInput.value='';
+    log(`CSV procesado: ${data.agregados ?? 0} registros agregados`);
+    await fetchApiData();
+  }catch(err){
+    alert('Error de red al subir CSV');
+    log('Error de red al subir CSV');
+  }
+});
+
+setInterval(fetchApiData,10000);
+addEventListener('resize',render);
 fetchApiData();
 </script></body></html>

@@ -1,104 +1,100 @@
 const express = require('express');
-const cors = require('cors');
-const path = require('path');
+const multer = require('multer');
+const { parse } = require('csv-parse/sync'); // npm install multer csv-parse
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+app.use(express.json());
 
-// Credenciales duplicadas para el acceso al servidor en Render
-const AUTH_USER = process.env.AUTH_USER || 'estuv';
-const AUTH_PASS = process.env.AUTH_PASS || 'oknwsx2026unam';
+const upload = multer({ storage: multer.memoryStorage() });
 
-function requireBasicAuth(req, res, next) {
-  const authHeader = req.headers.authorization;
+const REQUIRED_COLUMNS = [
+  'Fecha_Hora_GPS',
+  'Temperatura_C',
+  'Humedad_pct',
+  'Presion_hPa',
+  'Latitud',
+  'Longitud',
+  'Altitud_m',
+  'Velocidad_kmh',
+];
 
-  if (!authHeader || !authHeader.startsWith('Basic ')) {
-    res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
-    return res.status(401).send('Autenticación requerida para acceder al servidor.');
+const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'cambia_esta_clave_escritura';
+
+function requireWritePassword(req, res, next) {
+  const provided =
+    req.headers['x-write-password'] ||
+    req.body?.writePassword ||
+    '';
+
+  if (!provided || provided !== WRITE_PASSWORD) {
+    return res.status(401).json({ error: 'Contraseña de escritura incorrecta' });
   }
-
-  const base64Credentials = authHeader.split(' ')[1];
-  const credentials = Buffer.from(base64Credentials, 'base64').toString('utf8');
-  const [username, password] = credentials.split(':');
-
-  if (username === AUTH_USER && password === AUTH_PASS) {
-    return next();
-  }
-
-  res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
-  return res.status(401).send('Usuario o contraseña incorrectos.');
+  next();
 }
 
-app.use(cors());
-app.use(express.json());
-app.use(requireBasicAuth);
-app.use(express.static(__dirname));
+// Al entrar, el usuario solo consulta (lectura)
+app.get('/api/lecturas', (req, res) => {
+  // Devuelve historial y última lectura sin requerir clave de escritura
+  res.json({ actual: readings[readings.length - 1] || null, historial: readings });
+});
 
-let sensorData = {
-  t: null,
-  p: null,
-  h: null,
-  H: [],
-  gps: { fix: false, lat: null, lon: null, alt: null, sats: 0, hora: null },
-  trk: []
-};
-
-app.post('/api/sensores', (req, res) => {
-  const data = req.body;
-  if (!data) {
-    return res.status(400).json({ error: 'Datos no válidos' });
+// Subida de archivo CSV (requiere segunda contraseña)
+app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No se recibió ningún archivo CSV' });
   }
 
-  sensorData.t = data.t ?? sensorData.t;
-  sensorData.p = data.p ?? sensorData.p;
-  sensorData.h = data.h ?? sensorData.h;
-
-  sensorData.H.push({
-    t: sensorData.t,
-    p: sensorData.p,
-    h: sensorData.h
+  const csvText = req.file.buffer.toString('utf-8');
+  const records = parse(csvText, {
+    columns: true,
+    skip_empty_lines: true,
+    trim: true,
   });
-  if (sensorData.H.length > 120) {
-    sensorData.H.shift();
+
+  if (records.length === 0) {
+    return res.status(400).json({ error: 'El CSV está vacío' });
   }
 
-  if (data.gps) {
-    sensorData.gps = {
-      fix: Boolean(data.gps.fix),
-      lat: data.gps.lat ?? null,
-      lon: data.gps.lon ?? null,
-      alt: data.gps.alt ?? null,
-      sats: data.gps.sats ?? 0,
-      hora: data.gps.hora ?? null
-    };
-
-    if (sensorData.gps.fix && sensorData.gps.lat !== null && sensorData.gps.lon !== null) {
-      sensorData.trk.push([sensorData.gps.lat, sensorData.gps.lon]);
-      if (sensorData.trk.length > 120) {
-        sensorData.trk.shift();
-      }
-    }
+  // Validar que existan las 8 columnas requeridas (ignorando Timestamp_Recepcion y Trama_Hex_Cruda)
+  const fileCols = Object.keys(records[0]);
+  const missing = REQUIRED_COLUMNS.filter((col) => !fileCols.includes(col));
+  if (missing.length > 0) {
+    return res.status(400).json({
+      error: `Faltan columnas requeridas: ${missing.join(', ')}`,
+    });
   }
 
-  res.status(200).json({ message: 'Datos guardados correctamente' });
-});
+  const timestampRecepcion = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-app.get('/api/sensores', (req, res) => {
-  res.json(sensorData);
-});
+  const nuevosRegistros = records.map((row) => ({
+    Timestamp_Recepcion: timestampRecepcion, // Se genera en servidor si tu tabla lo usa internamente
+    Fecha_Hora_GPS: String(row.Fecha_Hora_GPS),
+    Temperatura_C: Number(row.Temperatura_C),
+    Humedad_pct: Number(row.Humedad_pct),
+    Presion_hPa: Number(row.Presion_hPa),
+    Latitud: Number(row.Latitud),
+    Longitud: Number(row.Longitud),
+    Altitud_m: Number(row.Altitud_m),
+    Velocidad_kmh: Number(row.Velocidad_kmh),
+  }));
 
-app.post('/api/limpiar', (req, res) => {
-  sensorData = {
-    t: null,
-    p: null,
-    h: null,
-    H: [],
-    gps: { fix: false, lat: null, lon: null, alt: null, sats: 0, hora: null },
-    trk: []
-  };
-  res.status(200).json({ message: 'Historial limpiado' });
-});
+  // Validar que los campos numéricos no sean NaN
+  const invalidRow = nuevosRegistros.find((r) =>
+    [
+      r.Temperatura_C,
+      r.Humedad_pct,
+      r.Presion_hPa,
+      r.Latitud,
+      r.Longitud,
+      r.Altitud_m,
+      r.Velocidad_kmh,
+    ].some((n) => Number.isNaN(n))
+  );
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Servidor en línea en el puerto ${PORT}`);
+  if (invalidRow) {
+    return res.status(400).json({ error: 'Hay valores no numéricos en alguna fila del CSV' });
+  }
+
+  readings.push(...nuevosRegistros);
+  res.json({ ok: true, agregados: nuevosRegistros.length });
 });
