@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
 const { parse } = require('csv-parse/sync'); // npm install express cors multer csv-parse
 
 const app = express();
@@ -10,13 +12,38 @@ const AUTH_USER = process.env.AUTH_USER || 'estuv';
 const AUTH_PASS = process.env.AUTH_PASS || 'uv_gen24';
 const WRITE_PASSWORD = process.env.WRITE_PASSWORD || 'uv_seccion2_iie';
 
-const readings = [];
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const DATA_FILE = path.join(DATA_DIR, 'lecturas.json');
+
+function loadReadings() {
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = fs.readFileSync(DATA_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.error('Error leyendo lecturas.json:', err.message);
+  }
+  return [];
+}
+
+function saveReadings(data) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
+  } catch (err) {
+    console.error('Error guardando lecturas.json:', err.message);
+  }
+}
+
+const readings = loadReadings();
 
 function requireBasicAuth(req, res, next) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Basic ')) {
-    res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
+    res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UV - Render"');
     return res.status(401).send('Autenticación requerida para acceder al servidor.');
   }
 
@@ -28,7 +55,7 @@ function requireBasicAuth(req, res, next) {
     return next();
   }
 
-  res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UNAM - Render"');
+  res.set('WWW-Authenticate', 'Basic realm="Acceso Panel UV - Render"');
   return res.status(401).send('Usuario o contraseña incorrectos.');
 }
 
@@ -100,11 +127,13 @@ app.post('/api/lectura-manual', requireWritePassword, (req, res) => {
   }
 
   readings.push(registro);
+  saveReadings(readings);
   res.json({ ok: true, agregados: 1 });
 });
 
 app.post('/api/limpiar', requireWritePassword, (req, res) => {
   readings.length = 0;
+  saveReadings(readings);
   res.json({ ok: true, message: 'Historial limpiado' });
 });
 
@@ -168,6 +197,7 @@ app.post('/api/upload-csv', requireWritePassword, upload.single('archivo'), (req
   }
 
   readings.push(...nuevosRegistros);
+  saveReadings(readings);
   res.json({ ok: true, agregados: nuevosRegistros.length });
 });
 

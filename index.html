@@ -1,21 +1,28 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Panal principal - API Client</title>
+<title>Panal principal - Universidad Veracruzana</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--tx:#1a1d24;--mut:#6b7280;--bd:#e3e5ea;--t:#e4572e;--p:#2e86de;--ok:#16a34a;--bad:#d97706;
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1a1d24;--mut:#6b7280;--bd:#e3e5ea;--t:#e4572e;--p:#2e86de;--ok:#16a34a;--bad:#d97706;--danger:#dc2626;--uv-blue:#00529b;--uv-green:#28a745;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--card:#181c25;--tx:#e8eaf0;--mut:#8b93a3;--bd:#272c38;--t:#ff7a50;--p:#5aa9ff;--ok:#4ade80;--bad:#fbbf24}}
-:root[data-theme="dark"]{--bg:#0f1218;--card:#181c25;--tx:#e8eaf0;--mut:#8b93a3;--bd:#272c38;--t:#ff7a50;--p:#5aa9ff;--ok:#4ade80;--bad:#fbbf24}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--card:#181c25;--tx:#e8eaf0;--mut:#8b93a3;--bd:#272c38;--t:#ff7a50;--p:#5aa9ff;--ok:#4ade80;--bad:#fbbf24;--danger:#ef4444;--uv-blue:#3b82f6;--uv-green:#34d399}}
+:root[data-theme="dark"]{--bg:#0f1218;--card:#181c25;--tx:#e8eaf0;--mut:#8b93a3;--bd:#272c38;--t:#ff7a50;--p:#5aa9ff;--ok:#4ade80;--bad:#fbbf24;--danger:#ef4444;--uv-blue:#3b82f6;--uv-green:#34d399}
 *{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1000px;margin:0 auto;padding:16px}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:12px}
+.uv-badge{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;background:var(--card);border:1px solid var(--bd)}
+.uv-badge img{height:38px;width:auto;object-fit:contain}
+.uv-text{line-height:1.15}
+.uv-title{font-size:12px;font-weight:700;color:var(--uv-blue);letter-spacing:.02em}
+.uv-sub{font-size:11px;color:var(--uv-green);font-weight:600}
 h1{font-size:20px;margin:0}
 h2{font-size:15px;margin:0 0 10px 0}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 button{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
 button.pri{background:var(--p);color:#fff;border-color:var(--p)}
+button.danger{background:var(--danger);color:#fff;border-color:var(--danger);font-weight:600}
 input,select{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;font:inherit;width:100%}
 label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px}
@@ -33,14 +40,30 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}
 th{color:var(--mut)}
 a{color:var(--p)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal-card{max-width:420px;width:100%;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px}
 [hidden]{display:none !important}
 </style></head><body><main>
 <header>
-  <h1>Panal principal (Modo lectura)</h1>
+  <div class="brand">
+    <div class="uv-badge" title="Universidad Veracruzana">
+      <img id="uvImg" src="logo-uv.png" alt="Logo Universidad Veracruzana" onerror="this.hidden=true;document.getElementById('uvSvg').hidden=false;">
+      <svg id="uvSvg" hidden width="38" height="38" viewBox="0 0 64 64" aria-label="Escudo Universidad Veracruzana">
+        <rect x="4" y="4" width="56" height="56" rx="12" fill="#00529b"/>
+        <path d="M16 18 L28 44 L32 35 L36 44 L48 18 L41 18 L34 34 L32 29 L30 34 L23 18 Z" fill="#ffffff"/>
+        <rect x="14" y="48" width="36" height="5" rx="2.5" fill="#28a745"/>
+      </svg>
+      <div class="uv-text">
+        <div class="uv-title">UNIVERSIDAD VERACRUZANA</div>
+        <div class="uv-sub">Telemetría · IIE</div>
+      </div>
+    </div>
+    <h1>Panal principal</h1>
+  </div>
   <div class="bar">
     <span><span class="dot" id="dot"></span><span id="st">Iniciando sistema...</span></span>
     <button id="bUnlock">Habilitar edición</button>
-    <button id="bClr" hidden>Limpiar Servidor</button>
+    <button id="bClr" class="danger" hidden>Limpiar Servidor</button>
   </div>
 </header>
 
@@ -48,7 +71,7 @@ a{color:var(--p)}
   <div class="card"><div class="lbl">Temperatura</div><div class="val" id="vT">--<small> °C</small></div><div class="sub" id="sT">mín/máx: --</div></div>
   <div class="card"><div class="lbl">Presión</div><div class="val" id="vP">--<small> hPa</small></div><div class="sub" id="sP">mín/máx: --</div></div>
   <div class="card"><div class="lbl">Humedad</div><div class="val" id="vH">--<small> %</small></div><div class="sub" id="sH">mín/máx: --</div></div>
-  <div class="card"><div class="lbl">Altitud (barométrica)</div><div class="val" id="vA">--<small> m</small></div><div class="sub">Estimada a 1013.25 hPa</div></div>
+  <div class="card"><div class="lbl">Altitud</div><div class="val" id="vA">--<small> m</small></div><div class="sub">Dato exportado convertido</div></div>
   <div class="card"><div class="lbl">GPS</div><div class="val" id="vF" style="font-size:22px">--</div><div class="sub" id="sF">Registros: 0</div></div>
 </div>
 
@@ -59,9 +82,9 @@ a{color:var(--p)}
       <div><label for="mT">Temperatura (°C)</label><input id="mT" type="number" step="0.01" value="23.5" required></div>
       <div><label for="mP">Presión (hPa)</label><input id="mP" type="number" step="0.01" value="1013.2" required></div>
       <div><label for="mH">Humedad (%)</label><input id="mH" type="number" step="0.1" value="52.0" required></div>
-      <div><label for="mLat">Latitud</label><input id="mLat" type="number" step="0.000001" value="19.3326" required></div>
-      <div><label for="mLon">Longitud</label><input id="mLon" type="number" step="0.000001" value="-99.1956" required></div>
-      <div><label for="mAlt">Altitud GPS (m)</label><input id="mAlt" type="number" step="0.1" value="2280" required></div>
+      <div><label for="mLat">Latitud</label><input id="mLat" type="number" step="0.000001" value="19.5438" required></div>
+      <div><label for="mLon">Longitud</label><input id="mLon" type="number" step="0.000001" value="-96.9102" required></div>
+      <div><label for="mAlt">Altitud (m)</label><input id="mAlt" type="number" step="0.1" value="1420" required></div>
       <div><label for="mVel">Velocidad (km/h)</label><input id="mVel" type="number" step="0.1" value="0"></div>
       <div><label for="mHora">Fecha/Hora GPS</label><input id="mHora" type="text" value="12:00:00"></div>
     </div>
@@ -83,7 +106,7 @@ a{color:var(--p)}
 <div class="two">
   <div class="card"><div class="lbl">Posición GPS</div>
    <div class="val" id="vC" style="font-size:20px">--</div>
-   <div class="sub" id="sC">Altitud GPS: -- · Hora: --</div>
+   <div class="sub" id="sC">Altitud: -- · Hora: --</div>
    <div class="sub"><a id="lnk" href="#" target="_blank" rel="noopener" hidden>Abrir en Google Maps</a></div></div>
   <div class="card"><div class="lbl">Trayectoria</div><canvas id="cM"></canvas></div>
 </div>
@@ -99,11 +122,12 @@ a{color:var(--p)}
           <th>Temp (°C)</th>
           <th>Presión (hPa)</th>
           <th>Humedad (%)</th>
+          <th>Altitud (m)</th>
           <th>Coordenadas</th>
         </tr>
       </thead>
       <tbody id="histBody">
-        <tr><td colspan="6" style="color:var(--mut)">Sin lecturas registradas</td></tr>
+        <tr><td colspan="7" style="color:var(--mut)">Sin lecturas registradas</td></tr>
       </tbody>
     </table>
   </div>
@@ -113,6 +137,19 @@ a{color:var(--p)}
   <div class="lbl">Estado de conexión API</div><div id="log">Esperando conexión con el servidor...</div>
 </div>
 </main>
+
+<div id="confirmModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <h2 id="modalTitle" style="color:var(--danger)">Confirmar limpieza del servidor</h2>
+    <p class="sub" style="margin-top:0;margin-bottom:14px">
+      Esta acción eliminará permanentemente todos los registros guardados en la memoria del servidor. ¿Deseas continuar?
+    </p>
+    <div class="bar" style="justify-content:flex-end">
+      <button type="button" id="bCancelClr">Cancelar</button>
+      <button type="button" id="bConfirmClr" class="danger">Sí, limpiar servidor</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id), MAX=120;
@@ -141,9 +178,9 @@ function resetVisualState(){
   $('vF').style.color=css('--bad');
   $('sF').textContent='Registros: 0';
   $('vC').textContent='Sin posición';
-  $('sC').textContent='Altitud GPS: -- · Hora: --';
+  $('sC').textContent='Altitud: -- · Hora: --';
   $('lnk').hidden=true;
-  $('histBody').innerHTML='<tr><td colspan="6" style="color:var(--mut)">Sin lecturas registradas</td></tr>';
+  $('histBody').innerHTML='<tr><td colspan="7" style="color:var(--mut)">Sin lecturas registradas</td></tr>';
 }
 
 function render(){
@@ -171,8 +208,8 @@ function render(){
   if(P.length)$('sP').textContent='mín/máx: '+f(Math.min(...P),1)+' / '+f(Math.max(...P),1);
   if(H.length)$('sH').textContent='mín/máx: '+f(Math.min(...H),1)+' / '+f(Math.max(...H),1);
 
-  const pAct=act?Number(act.Presion_hPa):NaN;
-  $('vA').innerHTML=(!Number.isNaN(pAct)&&pAct>0?Math.round(44330*(1-Math.pow(pAct/1013.25,0.1903))):'--')+'<small> m</small>';
+  const altVal=act&&act.Altitud_m!==undefined&&act.Altitud_m!==null?Number(act.Altitud_m):NaN;
+  $('vA').innerHTML=(!Number.isNaN(altVal)?f(altVal,1):'--')+'<small> m</small>';
 
   const lat=act?Number(act.Latitud):NaN;
   const lon=act?Number(act.Longitud):NaN;
@@ -184,11 +221,11 @@ function render(){
 
   if(hasPos){
     $('vC').textContent=lat.toFixed(6)+', '+lon.toFixed(6);
-    $('sC').textContent='Altitud GPS: '+(act.Altitud_m!==undefined?f(act.Altitud_m,1)+' m':'--')+' · Hora: '+(act.Fecha_Hora_GPS||'--');
+    $('sC').textContent='Altitud: '+(!Number.isNaN(altVal)?f(altVal,1)+' m':'--')+' · Hora: '+(act.Fecha_Hora_GPS||'--');
     const a=$('lnk');a.hidden=false;a.href='https://www.google.com/maps?q='+lat+','+lon;
   }else{
     $('vC').textContent='Sin posición';
-    $('sC').textContent='Altitud GPS: -- · Hora: --';
+    $('sC').textContent='Altitud: '+(!Number.isNaN(altVal)?f(altVal,1)+' m':'--')+' · Hora: '+(act&&act.Fecha_Hora_GPS?act.Fecha_Hora_GPS:'--');
     $('lnk').hidden=true;
   }
 
@@ -231,19 +268,20 @@ function track(trk){
 
 function renderHistory(hist){
   if(!hist.length){
-    $('histBody').innerHTML='<tr><td colspan="6" style="color:var(--mut)">Sin lecturas registradas</td></tr>';
+    $('histBody').innerHTML='<tr><td colspan="7" style="color:var(--mut)">Sin lecturas registradas</td></tr>';
     return;
   }
   const rows=[...hist].reverse().map((r,i)=>{
     const num=hist.length-i;
     const lat=Number(r.Latitud),lon=Number(r.Longitud);
-    const coord=(!Number.isNaN(lat)&&!Number.isNaN(lon))?`${lat.toFixed(5)}, ${lon.toFixed(5)}`:'Sin GPS';
+    const coord=(!Number.isNaN(lat)&&!Number.isNaN(lon)&&!(lat===0&&lon===0))?`${lat.toFixed(5)}, ${lon.toFixed(5)}`:'Sin GPS';
     return `<tr>
       <td>${num}</td>
       <td>${r.Fecha_Hora_GPS||r.Timestamp_Recepcion||'--'}</td>
       <td>${f(r.Temperatura_C,2)}</td>
       <td>${f(r.Presion_hPa,2)}</td>
       <td>${f(r.Humedad_pct,1)}</td>
+      <td>${f(r.Altitud_m,1)}</td>
       <td>${coord}</td>
     </tr>`;
   });
@@ -353,7 +391,17 @@ $('csvForm').onsubmit=async(e)=>{
   await fetchApiData(true);
 };
 
-$('bClr').onclick=async()=>{
+$('bClr').onclick=()=>{
+  if(!writeKey){setWriteUnlocked(false);log('Contraseña requerida');return;}
+  $('confirmModal').hidden=false;
+};
+
+$('bCancelClr').onclick=()=>{
+  $('confirmModal').hidden=true;
+};
+
+$('bConfirmClr').onclick=async()=>{
+  $('confirmModal').hidden=true;
   if(!writeKey){setWriteUnlocked(false);log('Contraseña requerida');return;}
   const res=await fetch('/api/limpiar',{
     method:'POST',
